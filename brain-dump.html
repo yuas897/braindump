@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DUMP — 頭の中を吐き出す</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@300;400;600&family=Noto+Sans+JP:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --border: #d8d6cf;
+    --accent: #2d6a2d;
+    --accent-dim: #3d8c3d;
+    --text: #1a1a1a;
+    --text-muted: #888;
+    --danger: #cc3333;
+    --mono: 'Azeret Mono', monospace;
+    --sans: 'Noto Sans JP', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 24px 80px;
+  }
+
+  /* grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.025'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  .header {
+    width: 100%;
+    max-width: 720px;
+    margin-bottom: 40px;
+  }
+
+  .label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  h1 {
+    font-family: var(--mono);
+    font-size: clamp(32px, 6vw, 52px);
+    font-weight: 600;
+    color: var(--accent);
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .subtitle {
+    font-family: var(--sans);
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-top: 10px;
+    font-weight: 300;
+  }
+
+  /* Main layout */
+  .main {
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  /* Input area */
+  .input-zone {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    transition: border-color 0.15s;
+  }
+
+  .input-zone:focus-within {
+    border-color: var(--accent-dim);
+  }
+
+  .input-zone-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    padding: 14px 18px 0;
+  }
+
+  #dump-area {
+    width: 100%;
+    min-height: 260px;
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: vertical;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 300;
+    line-height: 1.8;
+    padding: 12px 18px 18px;
+    caret-color: var(--accent);
+  }
+
+  #dump-area::placeholder {
+    color: #bbb;
+  }
+
+  .char-count {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    text-align: right;
+    padding: 0 18px 12px;
+  }
+
+  /* Controls bar */
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 10px 20px;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.12s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
+
+  .btn-primary:hover {
+    background: #3a8a3a;
+    border-color: #3a8a3a;
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
+
+  .btn-secondary:hover {
+    color: var(--text);
+    border-color: #444;
+  }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--danger);
+    border-color: transparent;
+    margin-left: auto;
+  }
+
+  .btn-danger:hover {
+    border-color: var(--danger);
+    background: rgba(255,85,85,0.05);
+  }
+
+  /* Output section */
+  .output-section {
+    display: none;
+    flex-direction: column;
+    gap: 16px;
+    animation: fadeIn 0.25s ease;
+  }
+
+  .output-section.visible {
+    display: flex;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .output-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .output-meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .output-meta span {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Task list */
+  .task-list {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .task-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+    cursor: default;
+    animation: slideIn 0.2s ease both;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-8px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .task-item:last-child {
+    border-bottom: none;
+  }
+
+  .task-item:hover {
+    background: #f9f8f5;
+  }
+
+  .task-num {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    min-width: 24px;
+    user-select: none;
+  }
+
+  .task-text {
+    font-size: 14px;
+    font-weight: 400;
+    flex: 1;
+    line-height: 1.5;
+    cursor: text;
+    outline: none;
+    border-bottom: 1px dashed transparent;
+    transition: border-color 0.12s;
+  }
+
+  .task-text:focus {
+    border-bottom-color: var(--accent-dim);
+  }
+
+  .task-delete {
+    background: none;
+    border: none;
+    color: #ccc;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 2px;
+    transition: color 0.1s;
+    user-select: none;
+  }
+
+  .task-delete:hover {
+    color: var(--danger);
+  }
+
+  /* Copy panel */
+  .copy-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .copy-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--border);
+    background: #f0ede8;
+  }
+
+  .copy-panel-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .copy-btn-group {
+    display: flex;
+    gap: 6px;
+  }
+
+  .copy-btn {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 5px 12px;
+    border-radius: 2px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+
+  .copy-btn:hover {
+    border-color: var(--accent-dim);
+    color: var(--accent);
+  }
+
+  .copy-btn.success {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(45,106,45,0.08);
+  }
+
+  #formatted-output {
+    padding: 16px 18px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 2;
+    color: #444;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 240px;
+    overflow-y: auto;
+    user-select: all;
+  }
+
+  /* Google Tasks hint */
+  .hint-box {
+    background: rgba(45,106,45,0.04);
+    border: 1px solid rgba(45,106,45,0.15);
+    border-radius: 4px;
+    padding: 16px 18px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+  }
+
+  .hint-icon {
+    font-size: 18px;
+    margin-top: 1px;
+    flex-shrink: 0;
+  }
+
+  .hint-text {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.8;
+  }
+
+  .hint-text strong {
+    color: var(--accent-dim);
+    font-weight: 500;
+  }
+
+  /* Divider */
+  .divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  .divider::before,
+  .divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="label">Brain Dump Tool</div>
+  <h1>DUMP.</h1>
+  <p class="subtitle">頭の中にあるものを全部吐き出す。一行一タスク。</p>
+</div>
+
+<div class="main">
+
+  <div class="input-zone">
+    <div class="input-zone-label">// 書き出す</div>
+    <textarea
+      id="dump-area"
+      placeholder="メールを返す&#10;請求書を確認する&#10;Aさんに連絡&#10;本を読む&#10;...なんでも。一行一タスク。"
+    ></textarea>
+    <div class="char-count" id="char-count">0 行</div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-primary" onclick="process()">
+      <span>▶</span> タスクに変換
+    </button>
+    <button class="btn btn-secondary" onclick="clearAll()">
+      クリア
+    </button>
+    <a class="btn btn-secondary" href="https://tasks.google.com" target="_blank" rel="noopener" style="text-decoration:none;">
+      Google Tasks を開く ↗
+    </a>
+  </div>
+
+  <div class="output-section" id="output-section">
+
+    <div class="divider">変換結果</div>
+
+    <div class="output-header">
+      <div class="output-meta">
+        <span id="task-count">0</span> 件のタスクが見つかりました
+      </div>
+      <button class="btn btn-secondary" style="font-size:10px; padding:6px 14px;" onclick="addTask()">
+        + タスクを追加
+      </button>
+    </div>
+
+    <div class="task-list" id="task-list"></div>
+
+    <div class="copy-panel">
+      <div class="copy-panel-header">
+        <div class="copy-panel-title">// Google Tasks 用コピー</div>
+        <div class="copy-btn-group">
+          <button class="copy-btn" id="copy-plain-btn" onclick="copyPlain()">1行ずつコピー</button>
+          <button class="copy-btn" id="copy-all-btn" onclick="copyAll()">全件コピー</button>
+        </div>
+      </div>
+      <div id="formatted-output"></div>
+    </div>
+
+    <div class="hint-box">
+      <div class="hint-icon">💡</div>
+      <div class="hint-text">
+        <strong>Google Tasks への追加方法：</strong><br>
+        「全件コピー」→「Google Tasks を開く」→ タスク入力欄に貼り付け → 一行ずつがタスクとして認識されます。<br>
+        タスク名は上のリストで直接編集できます。
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+  const textarea = document.getElementById('dump-area');
+  const charCount = document.getElementById('char-count');
+
+  textarea.addEventListener('input', () => {
+    const lines = textarea.value.split('\n').filter(l => l.trim()).length;
+    charCount.textContent = lines + ' 行';
+  });
+
+  let tasks = [];
+
+  function process() {
+    const raw = textarea.value;
+    const lines = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+    if (lines.length === 0) {
+      textarea.style.borderColor = 'var(--danger)';
+      setTimeout(() => textarea.style.borderColor = '', 600);
+      return;
+    }
+    tasks = lines.map((text, i) => ({ id: i, text }));
+    render();
+    document.getElementById('output-section').classList.add('visible');
+    document.getElementById('output-section').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function render() {
+    const list = document.getElementById('task-list');
+    list.innerHTML = '';
+    tasks.forEach((task, i) => {
+      const item = document.createElement('div');
+      item.className = 'task-item';
+      item.style.animationDelay = (i * 30) + 'ms';
+      item.innerHTML = `
+        <span class="task-num">${String(i + 1).padStart(2, '0')}</span>
+        <span class="task-text" contenteditable="true" data-id="${task.id}" onblur="updateTask(this)">${escHtml(task.text)}</span>
+        <button class="task-delete" onclick="deleteTask(${task.id})" title="削除">×</button>
+      `;
+      list.appendChild(item);
+    });
+    document.getElementById('task-count').textContent = tasks.length;
+    updatePreview();
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function updateTask(el) {
+    const id = parseInt(el.dataset.id);
+    const t = tasks.find(t => t.id === id);
+    if (t) t.text = el.textContent.trim();
+    updatePreview();
+  }
+
+  function deleteTask(id) {
+    tasks = tasks.filter(t => t.id !== id);
+    render();
+  }
+
+  function addTask() {
+    const newId = tasks.length > 0 ? Math.max(...tasks.map(t => t.id)) + 1 : 0;
+    tasks.push({ id: newId, text: '新しいタスク' });
+    render();
+    setTimeout(() => {
+      const spans = document.querySelectorAll('.task-text');
+      const last = spans[spans.length - 1];
+      if (last) {
+        last.focus();
+        const range = document.createRange();
+        range.selectNodeContents(last);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+      }
+    }, 50);
+  }
+
+  function updatePreview() {
+    const out = document.getElementById('formatted-output');
+    out.textContent = tasks.map(t => t.text).join('\n');
+  }
+
+  function clearAll() {
+    textarea.value = '';
+    charCount.textContent = '0 行';
+    tasks = [];
+    document.getElementById('output-section').classList.remove('visible');
+  }
+
+  function copyAll() {
+    const text = tasks.map(t => t.text).join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+      flashBtn('copy-all-btn', 'コピー完了 ✓');
+    });
+  }
+
+  function copyPlain() {
+    if (tasks.length === 0) return;
+    // copy one by one — give the first task text
+    // (For single task flow, just copy all line-by-line separated)
+    const text = tasks.map(t => t.text).join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+      flashBtn('copy-plain-btn', 'コピー完了 ✓');
+    });
+  }
+
+  function flashBtn(id, msg) {
+    const btn = document.getElementById(id);
+    const orig = btn.textContent;
+    btn.textContent = msg;
+    btn.classList.add('success');
+    setTimeout(() => {
+      btn.textContent = orig;
+      btn.classList.remove('success');
+    }, 2000);
+  }
+
+  // keyboard shortcut: Ctrl+Enter to process
+  textarea.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      process();
+    }
+  });
+</script>
+</body>
+</html>
